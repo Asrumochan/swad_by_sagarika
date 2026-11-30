@@ -29,6 +29,7 @@ const { useState, useEffect } = React;
             const [isLocked, setIsLocked] = useState(true);
             const [pinInput, setPinInput] = useState("");
             const [cart, setCart] = useState([]);
+            const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
             const [view, setView] = useState("pos"); // pos or eod
             const [dailySales, setDailySales] = useState([]);
 
@@ -83,6 +84,7 @@ const { useState, useEffect } = React;
                 setDailySales(updatedSales);
                 localStorage.setItem("swaadDailySales", JSON.stringify(updatedSales));
                 setCart([]);
+                setIsMobileCartOpen(false);
                 alert("Order Saved successfully!");
             };
 
@@ -120,11 +122,11 @@ const { useState, useEffect } = React;
             const totalRevenue = dailySales.reduce((sum, order) => sum + order.total, 0);
 
             return (
-                <div className="flex flex-col h-screen overflow-hidden">
+                <div className="app-shell flex flex-col h-screen overflow-hidden">
                     {/* Header */}
-                    <div className="bg-red-800 text-white p-3 flex justify-between items-center shadow-md z-10">
+                    <div className="app-header bg-red-800 text-white p-3 flex justify-between items-center shadow-md z-10">
                         <h1 className="text-lg font-bold">Swaad by Sagarika</h1>
-                        <div className="flex space-x-2">
+                        <div className="app-nav flex space-x-2">
                             <button onClick={() => setView('pos')} className={`px-4 py-1 rounded text-sm ${view === 'pos' ? 'bg-amber-500 text-red-900 font-bold' : 'bg-red-700'}`}>
                                 <i className="fa-solid fa-utensils mr-2"></i>POS
                             </button>
@@ -138,17 +140,17 @@ const { useState, useEffect } = React;
                     </div>
 
                     {/* Main Content */}
-                    <div className="flex flex-1 overflow-hidden">
+                    <div className="main-content flex flex-1 overflow-hidden">
                         {view === 'pos' ? (
                             <>
                                 {/* Menu Area */}
-                                <div className="w-2/3 p-2 overflow-y-auto bg-amber-50">
-                                    <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+                                <div className="menu-panel w-2/3 p-2 overflow-y-auto bg-amber-50">
+                                    <div className="menu-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
                                         {menuData.map(item => (
                                             <div 
                                                 key={item.id} 
                                                 onClick={() => addToCart(item)}
-                                                className="bg-white border-2 border-orange-200 rounded p-2 cursor-pointer hover:border-red-500 hover:shadow-md transition flex flex-col justify-between h-20"
+                                                className="menu-item bg-white border-2 border-orange-200 rounded p-2 cursor-pointer hover:border-red-500 hover:shadow-md transition flex flex-col justify-between h-20"
                                             >
                                                 <div className="text-[11px] font-semibold leading-tight text-gray-800 line-clamp-2">{item.name}</div>
                                                 <div className="text-red-700 font-bold text-xs mt-1">₹{item.price}</div>
@@ -158,13 +160,17 @@ const { useState, useEffect } = React;
                                 </div>
 
                                 {/* Cart Area */}
-                                <div className="w-1/3 bg-white border-l border-gray-200 flex flex-col shadow-inner">
-                                    <div className="p-3 border-b bg-gray-50 flex justify-between items-center">
-                                        <h2 className="font-bold text-gray-700 text-sm">Current Order</h2>
+                                <div className={`cart-panel w-1/3 bg-white border-l border-gray-200 flex flex-col shadow-inner ${isMobileCartOpen ? "mobile-cart-open" : ""}`}>
+                                    <div className="cart-heading p-3 border-b bg-gray-50 flex justify-between items-center">
+                                        <button onClick={() => setIsMobileCartOpen(!isMobileCartOpen)} className="cart-toggle font-bold text-gray-700 text-sm">
+                                            <span>Current Order <span className="cart-count">({cart.reduce((sum, item) => sum + item.qty, 0)})</span></span>
+                                            <span className="mobile-cart-total">₹{getCartTotal()}</span>
+                                            <i className="fa-solid fa-chevron-up mobile-cart-chevron"></i>
+                                        </button>
                                         <button onClick={() => setCart([])} className="text-red-500 text-xs hover:underline">Clear</button>
                                     </div>
                                     
-                                    <div className="flex-1 overflow-y-auto p-2">
+                                    <div className="cart-items flex-1 overflow-y-auto p-2">
                                         {cart.length === 0 ? (
                                             <div className="text-center text-gray-400 mt-10 text-sm">Cart is empty</div>
                                         ) : (
@@ -187,7 +193,7 @@ const { useState, useEffect } = React;
                                         )}
                                     </div>
 
-                                    <div className="p-3 bg-red-50 border-t border-red-100">
+                                    <div className="cart-summary p-3 bg-red-50 border-t border-red-100">
                                         <div className="flex justify-between items-center mb-3">
                                             <span className="font-bold text-gray-700">Total:</span>
                                             <span className="text-2xl font-bold text-red-800">₹{getCartTotal()}</span>
@@ -204,9 +210,9 @@ const { useState, useEffect } = React;
                             </>
                         ) : (
                             /* End of Day Area */
-                            <div className="flex-1 p-6 overflow-y-auto bg-gray-50">
+                            <div className="eod-panel flex-1 p-6 overflow-y-auto bg-gray-50">
                                 <div className="max-w-4xl mx-auto">
-                                    <div className="bg-white p-6 rounded-lg shadow-md mb-6 flex justify-between items-center border-l-4 border-red-800">
+                                    <div className="revenue-card bg-white p-6 rounded-lg shadow-md mb-6 flex justify-between items-center border-l-4 border-red-800">
                                         <div>
                                             <h2 className="text-gray-500 font-bold uppercase text-sm">Today's Revenue</h2>
                                             <div className="text-4xl font-bold text-green-700 mt-1">₹{totalRevenue}</div>
@@ -228,6 +234,7 @@ const { useState, useEffect } = React;
                                             {dailySales.length === 0 ? (
                                                 <div className="p-8 text-center text-gray-400">No sales recorded today yet.</div>
                                             ) : (
+                                                <div className="eod-table-scroll overflow-x-auto">
                                                 <table className="w-full text-left text-sm">
                                                     <thead className="bg-gray-100 text-gray-600 uppercase text-xs">
                                                         <tr>
@@ -254,6 +261,7 @@ const { useState, useEffect } = React;
                                                         ))}
                                                     </tbody>
                                                 </table>
+                                                </div>
                                             )}
                                         </div>
                                     </div>
