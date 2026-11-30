@@ -37,6 +37,8 @@ export const login = (username, pin) => post("/auth/login", { username, pin }, f
 export const changePin = (currentPin, newPin) => post("/auth/change-pin", { currentPin, newPin });
 
 export const fetchOrders = () => call("/orders").then((d) => d.orders);
+export const fetchMenu = () => call("/menu").then((d) => d.menu);
+export const pushMenu = (menu) => post("/menu/replace", { menu });
 export const pushOrders = (orders) => post("/orders/bulk", { orders });
 export const removeOrder = (id) => call(`/orders/${id}`, { method: "DELETE" });
 export const removeAllOrders = () => call("/orders?confirm=all", { method: "DELETE" });

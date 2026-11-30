@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_MENU, DEFAULT_PIN } from "./data.js";
 import {
+  fetchMenu,
   fetchOrders,
+  pushMenu,
   pushOrders,
   removeAllOrders,
   removeOrder,
@@ -81,6 +83,7 @@ export default function App() {
   const [pendingPush, setPendingPush] = useLocalStorage("swaad.pendingPush", []);
   const [pendingDel, setPendingDel] = useLocalStorage("swaad.pendingDel", []);
   const [firstSyncDone, setFirstSyncDone] = useLocalStorage("swaad.firstSyncDone", false);
+  const [menuDirty, setMenuDirty] = useLocalStorage("swaad.menuDirty", false);
   const [locked, setLocked] = useState(true);
   const [tab, setTab] = useState("menu");
   const [cart, setCart] = useState([]);
@@ -94,7 +97,7 @@ export default function App() {
   const isAdmin = !syncEnabled || session?.role === "admin";
 
   const latest = useRef({});
-  latest.current = { orders, pendingPush, pendingDel, firstSyncDone, session };
+  latest.current = { orders, pendingPush, pendingDel, firstSyncDone, session, menu, menuDirty };
   const busy = useRef(false);
 
   useEffect(() => {
@@ -112,11 +115,19 @@ export default function App() {
     busy.current = true;
     setSyncState("syncing");
     try {
-      const { orders: local, pendingPush: push, pendingDel: pendingDeletes, firstSyncDone: first, session: who } =
-        latest.current;
+      const {
+        orders: local,
+        pendingPush: push,
+        pendingDel: pendingDeletes,
+        firstSyncDone: first,
+        session: who,
+        menu: menuAtStart,
+        menuDirty: dirty,
+      } = latest.current;
+      const admin = who?.role === "admin";
 
-      // Only admins may delete cloud orders.
-      const del = who?.role === "admin" ? pendingDeletes : [];
+      // Only admins may delete cloud orders or change the cloud menu.
+      const del = admin ? pendingDeletes : [];
       for (const id of del) await removeOrder(id);
       const deleted = new Set(del);
 
@@ -126,24 +137,49 @@ export default function App() {
       if (toPush.length) await pushOrders(toPush);
       const pushed = new Set(toPush.map((o) => o.id));
 
-      const remote = await fetchOrders();
+      const menuPushed = admin && dirty;
+      if (menuPushed) await pushMenu(menuAtStart);
+
+      const [remote, remoteMenu] = await Promise.all([fetchOrders(), fetchMenu()]);
+
+      // An empty cloud menu is seeded from the admin's local menu.
+      if (!remoteMenu.length && admin && !menuPushed) await pushMenu(menuAtStart);
 
       setPendingDel((cur) => cur.filter((id) => !deleted.has(id)));
       setPendingPush((cur) => cur.filter((id) => !pushed.has(id)));
       setFirstSyncDone(true);
+
+      // The cloud is the source of truth: edits and deletions made there show up here.
+      // Orders created locally while this sync was running are kept.
+      const localIds = new Set(local.map((o) => o.id));
+      const remoteIds = new Set(remote.map((o) => o.id));
+      const stillDeleting = new Set(pendingDeletes.filter((id) => !deleted.has(id)));
       setOrders((cur) => {
-        const have = new Set(cur.map((o) => o.id));
-        const stillDeleting = new Set(latest.current.pendingDel);
-        const added = remote.filter((o) => !have.has(o.id) && !stillDeleting.has(o.id));
-        return added.length ? [...cur, ...added].sort((a, b) => a.ts.localeCompare(b.ts)) : cur;
+        const fresh = cur.filter((o) => !localIds.has(o.id) && !remoteIds.has(o.id));
+        return [...remote.filter((o) => !stillDeleting.has(o.id)), ...fresh].sort((a, b) =>
+          a.ts.localeCompare(b.ts)
+        );
       });
+
+      const editedMeanwhile = latest.current.menu !== menuAtStart;
+      if (menuPushed && !editedMeanwhile) setMenuDirty(false);
+      if (!editedMeanwhile && remoteMenu.length) {
+        setMenu(remoteMenu);
+        // Keep items already in the cart in step with new prices and names.
+        setCart((cart) =>
+          cart.map((c) => {
+            const m = remoteMenu.find((x) => x.id === c.id);
+            return m ? { ...c, name: m.name, price: m.price, veg: m.veg, category: m.category } : c;
+          })
+        );
+      }
       setSyncState("synced");
     } catch {
       setSyncState("offline");
     } finally {
       busy.current = false;
     }
-  }, [setOrders, setPendingDel, setPendingPush, setFirstSyncDone]);
+  }, [setOrders, setPendingDel, setPendingPush, setFirstSyncDone, setMenu, setMenuDirty]);
 
   useEffect(() => {
     if (!active || !syncEnabled) return;
@@ -156,10 +192,15 @@ export default function App() {
     };
   }, [active, sync]);
 
-  // Push right away when an order is saved or deleted.
+  // Push right away when an order is saved or deleted, or the menu is edited.
   useEffect(() => {
-    if (active && (pendingPush.length || pendingDel.length)) sync();
-  }, [pendingPush.length, pendingDel.length, active, sync]);
+    if (active && (pendingPush.length || pendingDel.length || menuDirty)) sync();
+  }, [pendingPush.length, pendingDel.length, menuDirty, active, sync]);
+
+  const updateMenu = (next) => {
+    setMenu(next);
+    if (syncEnabled) setMenuDirty(true);
+  };
 
   const startSession = (user, token) => {
     setSession({ ...user, token });
@@ -268,7 +309,7 @@ export default function App() {
             <TodayView orders={orders} onDelete={isAdmin ? deleteOrder : undefined} onPrint={setReceipt} />
           )}
           {tab === "history" && <HistoryView orders={orders} onPrint={setReceipt} />}
-          {tab === "manage" && isAdmin && <ManageView menu={menu} setMenu={setMenu} />}
+          {tab === "manage" && isAdmin && <ManageView menu={menu} setMenu={updateMenu} />}
           {tab === "settings" && (
             <SettingsView
               auth={syncEnabled ? { user: session, onPinChanged: pinChanged } : null}
@@ -279,7 +320,7 @@ export default function App() {
               restoreOrders={restoreOrders}
               clearAllOrders={clearAllOrders}
               menu={menu}
-              setMenu={setMenu}
+              setMenu={updateMenu}
             />
           )}
         </main>

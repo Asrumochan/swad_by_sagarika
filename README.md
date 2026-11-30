@@ -36,6 +36,11 @@ GitHub Pages (React)  --HTTPS + login token-->  Render (server/)  -->  MongoDB A
 
 To reset someone's PIN, generate a new document, then replace the `salt` and `hash` fields and increase `tokenVersion` by 1 so their old session stops working. To remove a user, delete their document.
 
+**What syncs, and which side wins:** the cloud database is the source of truth. Tapping Sync (or the automatic sync every minute) replaces the local order list and menu with what is in MongoDB, so edits and deletions you make directly in Atlas show up in the app, including prices. Orders and menu changes made in the app are uploaded first.
+- `orders` collection: one document per order (`id`, `no`, `ts`, `date`, `items`, `subtotal`, `discount`, `total`, `payment`, `note`). If you edit an order's `items` or prices by hand, also update its `total`.
+- `menu` collection: one document per dish with `id` (number, unique), `name`, `category`, `price` and `veg` (true/false). `pos` controls the display order. The first admin sync seeds this collection from the app's menu.
+- Normal users can't upload menu changes or delete orders; only admins can.
+
 Never commit the connection string. Logins are rate limited (5 wrong attempts locks that username for 15 minutes), but short PINs are still weak, so prefer 6 or more digits for admins. Render's free tier sleeps when idle, so the first login or sync can take about a minute.
 
 Run the API locally with `cd server && npm install && npm start` (set the variables above first). For the frontend, put `VITE_API_URL` in a local `.env.local` file.

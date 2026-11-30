@@ -28,6 +28,7 @@ await client.connect();
 const db = client.db(DB_NAME);
 const orders = db.collection("orders");
 const users = db.collection("users");
+const menu = db.collection("menu");
 await orders.createIndex({ id: 1 }, { unique: true });
 await orders.createIndex({ date: 1 });
 await users.createIndex({ username: 1 }, { unique: true });
@@ -84,6 +85,20 @@ function cleanOrder(o) {
     total: o.total,
     payment: isStr(o.payment) ? o.payment.slice(0, 20) : "Cash",
     note: isStr(o.note) ? o.note.slice(0, 300) : "",
+  };
+}
+
+// Menu items may be edited by hand in Atlas, so coerce loosely and fill gaps.
+function cleanMenuItem(m, i) {
+  const price = Number(m?.price);
+  if (!m || !isStr(m.name) || !m.name.trim() || !Number.isFinite(price) || price < 0) return null;
+  const id = Number(m.id);
+  return {
+    id: Number.isFinite(id) && m.id !== "" && m.id != null ? id : 900000 + i,
+    category: isStr(m.category) && m.category.trim() ? m.category.trim().slice(0, 80) : "Other",
+    name: m.name.trim().slice(0, 120),
+    price,
+    veg: m.veg === true || m.veg === "true" || String(m.veg).toLowerCase() === "veg",
   };
 }
 
@@ -170,6 +185,34 @@ app.post("/auth/change-pin", async (req, res, next) => {
     await users.updateOne({ username: req.user.username }, { $set: { salt, hash, tokenVersion } });
     const updated = { ...req.user, tokenVersion };
     res.json({ user: publicUser(updated), token: signToken(updated) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.get("/menu", async (_req, res, next) => {
+  try {
+    const docs = await menu.find({}, { projection: { _id: 0 } }).toArray();
+    const items = docs
+      .map((d, i) => ({ item: cleanMenuItem(d, i), pos: Number.isFinite(Number(d.pos)) ? Number(d.pos) : 1e9 + i }))
+      .filter((x) => x.item)
+      .sort((a, b) => a.pos - b.pos)
+      .map((x) => x.item);
+    res.json({ menu: items });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.post("/menu/replace", adminOnly, async (req, res, next) => {
+  try {
+    const input = Array.isArray(req.body?.menu) ? req.body.menu : null;
+    if (!input || input.length > 500) return res.status(400).json({ error: "Invalid menu" });
+    const cleaned = input.map(cleanMenuItem);
+    if (cleaned.some((m) => !m)) return res.status(400).json({ error: "Invalid menu item" });
+    await menu.deleteMany({});
+    if (cleaned.length) await menu.insertMany(cleaned.map((m, pos) => ({ ...m, pos })));
+    res.json({ saved: cleaned.length });
   } catch (e) {
     next(e);
   }
