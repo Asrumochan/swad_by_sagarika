@@ -24,4 +24,4 @@ export const DEFAULT_MENU = [
 ];
 
 export const DEFAULT_PIN = "2026";
-export const PAYMENT_MODES = ["Cash", "UPI", "Card"];
+export const PAYMENT_MODES = ["Cash", "UPI"];

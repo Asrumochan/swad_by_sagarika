@@ -1,7 +1,7 @@
 import { dateKey, prettyDate, downloadCSV } from "../utils.js";
 import { Stats, OrderList } from "./Shared.jsx";
 
-export default function TodayView({ orders, onDelete, onPrint }) {
+export default function TodayView({ orders, onDelete, onPrint, onChangePayment }) {
   const today = dateKey();
   const list = orders.filter((o) => o.date === today);
 
@@ -34,7 +34,7 @@ export default function TodayView({ orders, onDelete, onPrint }) {
       </div>
       <Stats orders={list} />
       <h3 className="section">Orders</h3>
-      <OrderList orders={list} onDelete={onDelete} onPrint={onPrint} />
+      <OrderList orders={list} onDelete={onDelete} onPrint={onPrint} onChangePayment={onChangePayment} />
     </div>
   );
 }

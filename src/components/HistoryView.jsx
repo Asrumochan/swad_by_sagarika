@@ -8,7 +8,7 @@ const RANGES = [
   { id: 0, label: "All time" },
 ];
 
-export default function HistoryView({ orders, onPrint }) {
+export default function HistoryView({ orders, onPrint, onChangePayment }) {
   const [range, setRange] = useState(7);
   const [selected, setSelected] = useState(null);
 
@@ -27,14 +27,13 @@ export default function HistoryView({ orders, onPrint }) {
 
   const exportCSV = () =>
     downloadCSV("swaad-income-history.csv", [
-      ["Date", "Orders", "Revenue", "Cash", "UPI", "Card"],
+      ["Date", "Orders", "Revenue", "Cash", "UPI"],
       ...dayRows.map((d) => [
         d.date,
         d.count,
         d.revenue,
         d.byPayment.Cash || 0,
         d.byPayment.UPI || 0,
-        d.byPayment.Card || 0,
       ]),
     ]);
 
@@ -87,7 +86,7 @@ export default function HistoryView({ orders, onPrint }) {
       {sel && (
         <>
           <h3 className="section">{prettyDate(sel.date)}</h3>
-          <OrderList orders={sel.orders} onPrint={onPrint} />
+          <OrderList orders={sel.orders} onPrint={onPrint} onChangePayment={onChangePayment} />
         </>
       )}
     </div>

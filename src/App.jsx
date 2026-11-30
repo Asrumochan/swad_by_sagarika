@@ -253,6 +253,11 @@ export default function App() {
     setPendingPush(list.map((o) => o.id));
   };
 
+  const changePayment = (order, payment) => {
+    setOrders((cur) => cur.map((o) => (o.id === order.id ? { ...o, payment } : o)));
+    setPendingPush((p) => (p.includes(order.id) ? p : [...p, order.id]));
+  };
+
   const clearAllOrders = async () => {
     if (syncEnabled) {
       try {
@@ -307,9 +312,14 @@ export default function App() {
         <main className="main">
           {tab === "menu" && <MenuView menu={menu} cart={cart} setCart={setCart} onCheckout={checkout} />}
           {tab === "today" && (
-            <TodayView orders={orders} onDelete={isAdmin ? deleteOrder : undefined} onPrint={setReceipt} />
+            <TodayView
+              orders={orders}
+              onDelete={isAdmin ? deleteOrder : undefined}
+              onPrint={setReceipt}
+              onChangePayment={changePayment}
+            />
           )}
-          {tab === "history" && <HistoryView orders={orders} onPrint={setReceipt} />}
+          {tab === "history" && <HistoryView orders={orders} onPrint={setReceipt} onChangePayment={changePayment} />}
           {tab === "manage" && isAdmin && <ManageView menu={menu} setMenu={updateMenu} />}
           {tab === "settings" && (
             <SettingsView

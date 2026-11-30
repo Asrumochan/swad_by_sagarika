@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { inr, timeOf, summarize } from "../utils.js";
+import { PAYMENT_MODES } from "../data.js";
 import { VegMark } from "./VegMark.jsx";
 
 export function Stats({ orders }) {
@@ -56,7 +57,7 @@ export function Stats({ orders }) {
   );
 }
 
-export function OrderList({ orders, onDelete, onPrint }) {
+export function OrderList({ orders, onDelete, onPrint, onChangePayment }) {
   const [open, setOpen] = useState(null);
   if (!orders.length) return <div className="empty">No orders yet.</div>;
   return (
@@ -95,6 +96,23 @@ export function OrderList({ orders, onDelete, onPrint }) {
               )}
               {o.note && <div className="muted note">Note: {o.note}</div>}
               {o.placedBy && <div className="muted note">Placed by: {o.placedBy}</div>}
+              {onChangePayment && (
+                <div className="od-pay">
+                  <span className="muted">Payment</span>
+                  <div className="seg">
+                    {PAYMENT_MODES.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        className={o.payment === p ? "on veg" : ""}
+                        onClick={() => o.payment !== p && onChangePayment(o, p)}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="od-actions">
                 <button className="btn ghost sm" onClick={() => onPrint(o)}>
                   <i className="fa-solid fa-print" /> Bill
