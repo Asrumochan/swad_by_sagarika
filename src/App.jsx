@@ -57,6 +57,7 @@ function Lock({ pin, onUnlock }) {
             <i className="fa-solid fa-delete-left" />
           </button>
         </div>
+        <p className="lock-foot">With love, Asrumochan ❤️</p>
       </div>
     </div>
   );
@@ -136,6 +137,8 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <footer className="footer">With love, Asrumochan ❤️</footer>
 
       {receipt && <Receipt order={receipt} onClose={() => setReceipt(null)} />}
     </div>
