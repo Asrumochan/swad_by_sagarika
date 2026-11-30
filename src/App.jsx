@@ -231,7 +231,7 @@ export default function App() {
       no: orders.filter((o) => o.date === today).length + 1,
       ts: new Date().toISOString(),
       date: today,
-      items: cart.map(({ id, name, price, qty, veg, category }) => ({ id, name, price, qty, veg, category })),
+      placedBy: session?.name || "",.map(({ id, name, price, qty, veg, category }) => ({ id, name, price, qty, veg, category })),
       ...totals,
     };
     setOrders([...orders, order]);

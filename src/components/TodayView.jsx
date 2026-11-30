@@ -7,7 +7,7 @@ export default function TodayView({ orders, onDelete, onPrint }) {
 
   const exportCSV = () =>
     downloadCSV(`swaad-sales-${today}.csv`, [
-      ["Order", "Time", "Items", "Subtotal", "Discount", "Total", "Payment", "Note"],
+      ["Order", "Time", "Items", "Subtotal", "Discount", "Total", "Payment", "Note", "Placed by"],
       ...list.map((o) => [
         o.no,
         new Date(o.ts).toLocaleTimeString("en-IN"),
@@ -17,6 +17,7 @@ export default function TodayView({ orders, onDelete, onPrint }) {
         o.total,
         o.payment,
         o.note,
+        o.placedBy || "",
       ]),
     ]);
 

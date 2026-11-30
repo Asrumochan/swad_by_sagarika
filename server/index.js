@@ -85,6 +85,7 @@ function cleanOrder(o) {
     total: o.total,
     payment: isStr(o.payment) ? o.payment.slice(0, 20) : "Cash",
     note: isStr(o.note) ? o.note.slice(0, 300) : "",
+    placedBy: isStr(o.placedBy) ? o.placedBy.slice(0, 60) : "",
   };
 }
 

@@ -67,6 +67,11 @@ export function OrderList({ orders, onDelete, onPrint }) {
             <span className="order-no">#{o.no}</span>
             <span className="muted">{timeOf(o.ts)}</span>
             <span className="tag">{o.payment}</span>
+            {o.placedBy && (
+              <span className="by">
+                <i className="fa-solid fa-user" /> {o.placedBy}
+              </span>
+            )}
             <span className="grow" />
             <b className="money">{inr(o.total)}</b>
             <i className={`fa-solid fa-chevron-${open === o.id ? "up" : "down"} muted`} />
@@ -89,6 +94,7 @@ export function OrderList({ orders, onDelete, onPrint }) {
                 </div>
               )}
               {o.note && <div className="muted note">Note: {o.note}</div>}
+              {o.placedBy && <div className="muted note">Placed by: {o.placedBy}</div>}
               <div className="od-actions">
                 <button className="btn ghost sm" onClick={() => onPrint(o)}>
                   <i className="fa-solid fa-print" /> Bill

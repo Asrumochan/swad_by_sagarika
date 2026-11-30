@@ -9,6 +9,7 @@ export default function Receipt({ order, onClose }) {
           <p className="center muted">
             Bill #{order.no} · {prettyDate(order.date)} {timeOf(order.ts)}
           </p>
+          {order.placedBy && <p className="center muted">Served by {order.placedBy}</p>}
           <hr />
           {order.items.map((it) => (
             <div className="od-line" key={it.id}>
