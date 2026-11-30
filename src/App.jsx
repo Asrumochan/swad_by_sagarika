@@ -138,7 +138,10 @@ export default function App() {
         </main>
       </div>
 
-      <footer className="footer">With love, Asrumochan ❤️</footer>
+      <footer className="footer">
+        <span>Proprietor: Chintu</span>
+        <span>With love, Asrumochan ❤️</span>
+      </footer>
 
       {receipt && <Receipt order={receipt} onClose={() => setReceipt(null)} />}
     </div>
