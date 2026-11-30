@@ -37,7 +37,7 @@ GitHub Pages (React)  --HTTPS + login token-->  Render (server/)  -->  MongoDB A
 To reset someone's PIN, generate a new document, then replace the `salt` and `hash` fields and increase `tokenVersion` by 1 so their old session stops working. To remove a user, delete their document.
 
 **What syncs, and which side wins:** the cloud database is the source of truth. Tapping Sync (or the automatic sync every minute) replaces the local order list and menu with what is in MongoDB, so edits and deletions you make directly in Atlas show up in the app, including prices. Orders and menu changes made in the app are uploaded first.
-- `orders` collection: one document per order (`id`, `no`, `ts`, `date`, `items`, `subtotal`, `discount`, `total`, `payment`, `note`, `placedBy`). If you edit an order's `items` or prices by hand, also update its `total`.
+- `orders` collection: one document per day, keyed by its date as `_id`, with an `orders` array containing that day's orders (`id`, `no`, `ts`, `date`, `items`, `subtotal`, `discount`, `total`, `payment`, `note`, `placedBy`). The API migrates existing per-order documents to this format when it starts. If you edit an order's `items` or prices by hand, also update its `total`.
 - `menu` collection: one document per dish with `id` (number, unique), `name`, `category`, `price` and `veg` (true/false). `pos` controls the display order. The first admin sync seeds this collection from the app's menu.
 - Normal users can't upload menu changes or delete orders; only admins can.
 

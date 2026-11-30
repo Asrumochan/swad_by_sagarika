@@ -29,8 +29,28 @@ const db = client.db(DB_NAME);
 const orders = db.collection("orders");
 const users = db.collection("users");
 const menu = db.collection("menu");
-await orders.createIndex({ id: 1 }, { unique: true });
-await orders.createIndex({ date: 1 });
+// Orders are stored as one document per day: { _id: "YYYY-MM-DD", date, orders: [] }.
+// Fold any documents written by the previous per-order schema into that format.
+const legacyOrders = await orders.find({ id: { $exists: true }, orders: { $exists: false } }).toArray();
+if (legacyOrders.length) {
+  const byDate = new Map();
+  const migratedIds = [];
+  for (const order of legacyOrders) {
+    if (!isStr(order.date)) continue;
+    migratedIds.push(order._id);
+    if (!byDate.has(order.date)) byDate.set(order.date, []);
+    const { _id, ...orderData } = order;
+    byDate.get(order.date).push(orderData);
+  }
+  for (const [date, dayOrders] of byDate) {
+    await orders.updateOne(
+      { _id: date },
+      [{ $set: { date, orders: { $concatArrays: [{ $ifNull: ["$orders", []] }, { $literal: dayOrders }] } } }],
+      { upsert: true }
+    );
+  }
+  if (migratedIds.length) await orders.deleteMany({ _id: { $in: migratedIds } });
+}
 await users.createIndex({ username: 1 }, { unique: true });
 
 async function hashPin(pin, saltHex = crypto.randomBytes(16).toString("hex")) {
@@ -228,7 +248,8 @@ app.get("/orders", async (req, res, next) => {
       if (isStr(from)) filter.date.$gte = from;
       if (isStr(to)) filter.date.$lte = to;
     }
-    const list = await orders.find(filter, { projection: { _id: 0 } }).sort({ ts: 1 }).limit(20000).toArray();
+    const days = await orders.find(filter, { projection: { _id: 0, orders: 1 } }).sort({ date: 1 }).toArray();
+    const list = days.flatMap((day) => day.orders || []).sort((a, b) => a.ts.localeCompare(b.ts));
     res.json({ orders: list });
   } catch (e) {
     next(e);
@@ -242,10 +263,16 @@ app.post("/orders/bulk", async (req, res, next) => {
     const cleaned = input.map(cleanOrder);
     if (cleaned.some((o) => !o)) return res.status(400).json({ error: "Invalid order data" });
     if (cleaned.length) {
-      await orders.bulkWrite(
-        cleaned.map((o) => ({ replaceOne: { filter: { id: o.id }, replacement: o, upsert: true } })),
-        { ordered: false }
-      );
+      for (const order of cleaned) {
+        await orders.updateOne(
+          { _id: order.date },
+          [{ $set: { date: order.date, orders: { $concatArrays: [
+            { $filter: { input: { $ifNull: ["$orders", []] }, as: "existing", cond: { $ne: ["$$existing.id", order.id] } } },
+            { $literal: [order] },
+          ] } } }],
+          { upsert: true }
+        );
+      }
     }
     res.json({ saved: cleaned.length });
   } catch (e) {
@@ -257,8 +284,8 @@ app.delete("/orders/:id", adminOnly, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ error: "Invalid id" });
-    const r = await orders.deleteOne({ id });
-    res.json({ deleted: r.deletedCount });
+    const r = await orders.updateMany({ orders: { $elemMatch: { id } } }, { $pull: { orders: { id } } });
+    res.json({ deleted: r.modifiedCount });
   } catch (e) {
     next(e);
   }
