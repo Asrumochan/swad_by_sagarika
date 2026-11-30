@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 
-export function useLocalStorage(key, initial) {
+export function useLocalStorage(key, initial, legacy) {
   const [value, setValue] = useState(() => {
     try {
       const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : initial;
+      if (raw) return JSON.parse(raw);
     } catch {
-      return initial;
+      /* fall through to defaults */
     }
+    return legacy ? legacy() : initial;
   });
   useEffect(() => {
     localStorage.setItem(key, JSON.stringify(value));
@@ -39,7 +40,6 @@ export function migrateLegacyOrders() {
     const raw = localStorage.getItem("swaadDailySales");
     if (!raw) return [];
     const old = JSON.parse(raw);
-    localStorage.removeItem("swaadDailySales");
     return old.map((o, i) => ({
       id: o.id,
       no: i + 1,
