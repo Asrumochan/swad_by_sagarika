@@ -3,7 +3,7 @@
 A React + Vite point-of-sale app for a small food stall.
 
 ## Features
-- PIN lock with keypad (default PIN `2026`, changeable in Settings)
+- PIN lock with keypad in local mode, or username + PIN login with admin / user roles when the cloud API is set up
 - Menu with **All / Veg / Non-Veg** filter, category chips and search
 - Cart with payment mode (Cash/UPI/Card), discount and order note
 - Printable bill after checkout
@@ -12,24 +12,33 @@ A React + Vite point-of-sale app for a small food stall.
 - **Edit Menu**: add, edit and delete dishes, mark veg / non-veg
 - Backup & restore (JSON), data stored in the browser (`localStorage`)
 
-## Cloud sync (MongoDB)
-Orders are always saved in the browser first, so billing works offline. If an API is configured, they are also synced to MongoDB Atlas (the header shows Synced / Offline; tap it to sync now). The first sync uploads orders saved before sync was enabled, and history from other devices is merged in. Deleting an order or clearing all sales also removes it from the cloud.
+## Login and cloud sync (MongoDB)
+Without an API configured, the app is a local-only POS with a single PIN lock (default `2026`, changeable in Settings).
+
+With the API configured, users log in with a **username and PIN**. There is no sign-up screen: you create users yourself in MongoDB. Two roles exist:
+- **admin** – everything, including Edit Menu, backup/restore, clearing sales and deleting orders
+- **user** – take orders, view Today and Income, change their own PIN. No Edit Menu or Settings tools.
+
+Orders are always saved in the browser first, so billing works offline. They sync to MongoDB Atlas (the header shows Synced / Offline; tap it to sync now). The first sync uploads orders saved before sync was enabled, and history from other devices is merged in. Users stay logged in on a device, and a previously used account can log in again even when the server is asleep.
 
 ```
-GitHub Pages (React)  --HTTPS + x-api-key-->  Render (server/)  -->  MongoDB Atlas
+GitHub Pages (React)  --HTTPS + login token-->  Render (server/)  -->  MongoDB Atlas
 ```
 
 1. **Atlas:** create a free cluster and a database user. Under Network Access allow `0.0.0.0/0` (Render's free tier has no fixed IP). Copy the connection string.
 2. **Render:** New Web Service (or Blueprint, using `render.yaml`) from this repo with root directory `server`. Set the environment variables:
    - `MONGODB_URI` – the Atlas connection string
-   - `API_KEY` – a long random string
+   - `JWT_SECRET` – a long random string (the Blueprint generates one)
    - `ALLOWED_ORIGIN` – `https://asrumochan.github.io`
    - `DB_NAME` – optional, defaults to `swaad`
-3. **GitHub:** under Settings > Secrets and variables > Actions, add the variable `VITE_API_URL` (your Render URL) and the secret `VITE_API_KEY` (the same value as `API_KEY`), then re-run the deploy workflow.
+3. **GitHub:** under Settings > Secrets and variables > Actions, add the variable `VITE_API_URL` (your Render URL), then re-run the deploy workflow.
+4. **Add users:** run `node server/add-user.js <username> <name> <admin|user> <pin>` (needs no install or database access). It prints a JSON document with a hashed PIN. In Atlas go to Browse Collections > database `swaad` > collection `users` (create it if missing) > Insert Document, switch to JSON view, and paste it. Usernames are lowercase.
 
-Never commit the connection string. The API key is embedded in the built site, so it only keeps random traffic out; it is not user authentication. Render's free tier sleeps when idle, so the first sync can take about a minute.
+To reset someone's PIN, generate a new document, then replace the `salt` and `hash` fields and increase `tokenVersion` by 1 so their old session stops working. To remove a user, delete their document.
 
-Run the API locally with `cd server && npm install && npm start` (set the variables above first). For the frontend, put `VITE_API_URL` and `VITE_API_KEY` in a local `.env.local` file.
+Never commit the connection string. Logins are rate limited (5 wrong attempts locks that username for 15 minutes), but short PINs are still weak, so prefer 6 or more digits for admins. Render's free tier sleeps when idle, so the first login or sync can take about a minute.
+
+Run the API locally with `cd server && npm install && npm start` (set the variables above first). For the frontend, put `VITE_API_URL` in a local `.env.local` file.
 
 ## Development
 ```

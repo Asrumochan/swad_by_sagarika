@@ -1,23 +1,61 @@
 import crypto from "node:crypto";
+import { promisify } from "node:util";
 import cors from "cors";
 import express from "express";
+import jwt from "jsonwebtoken";
 import { MongoClient } from "mongodb";
 
-const { MONGODB_URI, API_KEY, ALLOWED_ORIGIN, DB_NAME = "swaad", PORT = 3000 } = process.env;
+const {
+  MONGODB_URI,
+  JWT_SECRET,
+  ALLOWED_ORIGIN,
+  DB_NAME = "swaad",
+  PORT = 3000,
+} = process.env;
 
-if (!MONGODB_URI || !API_KEY) {
-  console.error("MONGODB_URI and API_KEY environment variables are required.");
+if (!MONGODB_URI || !JWT_SECRET || JWT_SECRET.length < 16) {
+  console.error("MONGODB_URI and JWT_SECRET (16+ characters) environment variables are required.");
   process.exit(1);
 }
 
-const client = new MongoClient(MONGODB_URI);
-await client.connect();
-const orders = client.db(DB_NAME).collection("orders");
-await orders.createIndex({ id: 1 }, { unique: true });
-await orders.createIndex({ date: 1 });
-
+const scrypt = promisify(crypto.scrypt);
+const PIN_RE = /^\d{4,8}$/;
 const isStr = (v) => typeof v === "string";
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+
+const client = new MongoClient(MONGODB_URI);
+await client.connect();
+const db = client.db(DB_NAME);
+const orders = db.collection("orders");
+const users = db.collection("users");
+await orders.createIndex({ id: 1 }, { unique: true });
+await orders.createIndex({ date: 1 });
+await users.createIndex({ username: 1 }, { unique: true });
+
+async function hashPin(pin, saltHex = crypto.randomBytes(16).toString("hex")) {
+  const key = await scrypt(pin, Buffer.from(saltHex, "hex"), 32);
+  return { salt: saltHex, hash: key.toString("hex") };
+}
+
+async function pinMatches(user, pin) {
+  const { hash } = await hashPin(pin, user.salt);
+  return crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(user.hash, "hex"));
+}
+
+// Used to keep login timing the same for unknown usernames.
+const DUMMY_USER = { salt: crypto.randomBytes(16).toString("hex"), hash: crypto.randomBytes(32).toString("hex") };
+
+if ((await users.countDocuments()) === 0) {
+  console.warn("No users exist yet. Add one with: node add-user.js <username> <name> <admin|user> <pin>");
+}
+
+const publicUser = (u) => ({
+  username: u.username,
+  name: u.name || u.username,
+  role: u.role === "admin" ? "admin" : "user",
+});
+
+const signToken = (u) => jwt.sign({ sub: u.username, tv: u.tokenVersion || 0 }, JWT_SECRET, { expiresIn: "30d" });
 
 // Whitelist fields so client JSON can never inject Mongo operators or extra data.
 function cleanOrder(o) {
@@ -49,17 +87,21 @@ function cleanOrder(o) {
   };
 }
 
-const sameKey = (given) => {
-  const a = crypto.createHash("sha256").update(String(given || "")).digest();
-  const b = crypto.createHash("sha256").update(API_KEY).digest();
-  return crypto.timingSafeEqual(a, b);
-};
+// Block brute-forcing of short PINs: 5 failures per IP+username locks that pair for 15 minutes.
+const attempts = new Map();
+const MAX_FAILS = 5;
+const LOCK_MS = 15 * 60 * 1000;
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
+}, 10 * 60 * 1000).unref();
 
 const app = express();
+app.set("trust proxy", 1);
 app.use(
   cors({
     origin: ALLOWED_ORIGIN ? ALLOWED_ORIGIN.split(",").map((s) => s.trim()) : true,
-    allowedHeaders: ["Content-Type", "x-api-key"],
+    allowedHeaders: ["Content-Type", "Authorization"],
     methods: ["GET", "POST", "DELETE", "OPTIONS"],
   })
 );
@@ -67,9 +109,70 @@ app.use(express.json({ limit: "5mb" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
-app.use((req, res, next) => {
-  if (!sameKey(req.get("x-api-key"))) return res.status(401).json({ error: "Unauthorized" });
-  next();
+app.post("/auth/login", async (req, res, next) => {
+  try {
+    const username = isStr(req.body?.username) ? req.body.username.trim().toLowerCase() : "";
+    const pin = isStr(req.body?.pin) ? req.body.pin : "";
+    const key = `${req.ip}|${username}`;
+    const entry = attempts.get(key);
+    if (entry && entry.count >= MAX_FAILS && entry.until > Date.now()) {
+      return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
+    }
+    const user = await users.findOne({ username });
+    const ok = await pinMatches(user || DUMMY_USER, pin);
+    if (!user || !ok) {
+      const count = (entry && entry.until > Date.now() ? entry.count : 0) + 1;
+      attempts.set(key, { count, until: Date.now() + LOCK_MS });
+      return res.status(401).json({ error: "Wrong username or PIN" });
+    }
+    attempts.delete(key);
+    res.json({ user: publicUser(user), token: signToken(user) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+async function requireAuth(req, res, next) {
+  try {
+    const header = req.get("authorization") || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+    let payload;
+    try {
+      payload = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
+    } catch {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const user = await users.findOne({ username: payload.sub });
+    if (!user || (user.tokenVersion || 0) !== payload.tv) return res.status(401).json({ error: "Unauthorized" });
+    req.user = user;
+    next();
+  } catch (e) {
+    next(e);
+  }
+}
+
+const adminOnly = (req, res, next) =>
+  req.user.role === "admin" ? next() : res.status(403).json({ error: "Admin only" });
+
+app.use(requireAuth);
+
+app.get("/auth/me", (req, res) => res.json({ user: publicUser(req.user) }));
+
+app.post("/auth/change-pin", async (req, res, next) => {
+  try {
+    const { currentPin, newPin } = req.body || {};
+    if (!isStr(currentPin) || !isStr(newPin) || !PIN_RE.test(newPin)) {
+      return res.status(400).json({ error: "New PIN must be 4-8 digits" });
+    }
+    if (!(await pinMatches(req.user, currentPin))) return res.status(400).json({ error: "Current PIN is wrong" });
+    const { salt, hash } = await hashPin(newPin);
+    const tokenVersion = (req.user.tokenVersion || 0) + 1;
+    await users.updateOne({ username: req.user.username }, { $set: { salt, hash, tokenVersion } });
+    const updated = { ...req.user, tokenVersion };
+    res.json({ user: publicUser(updated), token: signToken(updated) });
+  } catch (e) {
+    next(e);
+  }
 });
 
 app.get("/orders", async (req, res, next) => {
@@ -106,7 +209,7 @@ app.post("/orders/bulk", async (req, res, next) => {
   }
 });
 
-app.delete("/orders/:id", async (req, res, next) => {
+app.delete("/orders/:id", adminOnly, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ error: "Invalid id" });
@@ -117,7 +220,7 @@ app.delete("/orders/:id", async (req, res, next) => {
   }
 });
 
-app.delete("/orders", async (req, res, next) => {
+app.delete("/orders", adminOnly, async (req, res, next) => {
   try {
     if (req.query.confirm !== "all") return res.status(400).json({ error: "Pass ?confirm=all" });
     const r = await orders.deleteMany({});

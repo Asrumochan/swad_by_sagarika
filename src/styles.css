@@ -85,6 +85,13 @@ h1, h2, h3, p { margin: 0; }
   padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line);
 }
 .lock-foot { margin-top: 18px; font-size: 12px; color: var(--muted); }
+.auth-input {
+  width: 100%; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+  font-size: 16px; background: #fff;
+}
+.btn.wide { width: 100%; margin-top: 14px; flex: none; }
+.notice { margin-top: 12px; padding: 8px 10px; border-radius: 10px; background: #fef3c7; color: #92400e; font-size: 13px; }
+.error { margin-top: 10px; color: #b91c1c; font-size: 13px; font-weight: 600; }
 .top-actions { display: flex; align-items: center; gap: 8px; }
 .sync { color: #fff; background: rgba(255,255,255,.15); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; }
 .sync.synced i { color: #86efac; }
