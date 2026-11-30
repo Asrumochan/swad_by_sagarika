@@ -85,6 +85,12 @@ h1, h2, h3, p { margin: 0; }
   padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line);
 }
 .lock-foot { margin-top: 18px; font-size: 12px; color: var(--muted); }
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.sync { color: #fff; background: rgba(255,255,255,.15); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; }
+.sync.synced i { color: #86efac; }
+.sync.offline i { color: #fca5a5; }
+.sync.syncing i { animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
 
 /* ---------- POS ---------- */
 .pos { display: flex; height: 100%; }
