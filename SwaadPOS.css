@@ -17,6 +17,14 @@
     gap: 0.75rem;
 }
 
+.cart-items {
+    order: 1;
+}
+
+.cart-summary {
+    order: 2;
+}
+
 @media (max-width: 767px) {
     .app-shell {
         height: 100dvh;
@@ -133,11 +141,13 @@
 
     .cart-items {
         min-height: 0;
+        order: 2;
     }
 
     .cart-summary {
         flex: 0 0 auto;
         padding: 0.75rem;
+        order: 1;
     }
 
     .cart-summary button {
