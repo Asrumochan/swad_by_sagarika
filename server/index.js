@@ -30,6 +30,9 @@ const orders = db.collection("orders");
 const users = db.collection("users");
 const menu = db.collection("menu");
 // Orders are stored as one document per day: { _id: "YYYY-MM-DD", date, orders: [] }.
+// The old per-order schema had a unique index on `id`; day documents have no `id`, so it would
+// reject every day after the first. Drop it if it is still there.
+await orders.dropIndex("id_1").catch(() => {});
 // Fold any documents written by the previous per-order schema into that format.
 const legacyOrders = await orders.find({ id: { $exists: true }, orders: { $exists: false } }).toArray();
 if (legacyOrders.length) {
