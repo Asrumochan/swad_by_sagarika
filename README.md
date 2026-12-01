@@ -52,3 +52,5 @@ npm run dev
 npm run build
 ```
 Pushes to `main` are built and deployed to GitHub Pages by the workflow in `.github/workflows/pages.yml`.
+
+If a deploy fails with "Multiple artifacts named github-pages", don't use Re-run. Start a fresh run from Actions > Deploy to GitHub Pages > Run workflow, or push a new commit.
